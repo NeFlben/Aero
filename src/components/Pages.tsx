@@ -1,5 +1,6 @@
 "use client";
 
+import { releaseText } from "@/lib/importer";
 import { ArrowRight, ArrowUpRight, BadgeCheck, Building2, CalendarDays, CircleHelp, Compass, Earth, Gem, Heart, Layers, LineChart, Minus, PieChart, Plane, Plus, Ruler, Search, Sparkles, Trash2, TrendingDown, TrendingUp, Trophy, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -565,7 +566,7 @@ export function Wishlist() {
                     <span>{t(STATUS_LABEL[i.status])}</span>
                     {i.priority && <span>{t("Priority")}: {t(PRIORITY[i.priority])}</span>}
                     {i.desiredPriceCents !== null && <span className="num">{t("Desired Price")}: {money(i.desiredPriceCents, i.desiredCurrency ?? "EUR")}</span>}
-                    {i.expectedRelease && <span>{t("Expected Release")}: {date(i.expectedRelease)}</span>}
+                    {i.expectedRelease && <span>{t("Expected Release")}: {releaseText(i.expectedRelease, date)}</span>}
                   </span>
                 </span>
               </Link>

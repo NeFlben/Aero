@@ -1,5 +1,6 @@
 "use client";
 
+import { releaseText } from "@/lib/importer";
 import { ArrowLeft, BookPlus, Copy, ImagePlus, Pencil, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -314,7 +315,7 @@ export function Detail({ id }: { id: string }) {
               <Row k={t("Storage Location")}>{item.storageLocation}</Row>
               <Row k={t("Dealer")}>{item.dealer}</Row>
               <Row k={t("Desired Price")}>{item.desiredPriceCents !== null && money(item.desiredPriceCents, item.desiredCurrency ?? "EUR")}</Row>
-              <Row k={t("Expected Release")}>{item.expectedRelease && date(item.expectedRelease)}</Row>
+              <Row k={t(item.status === "collection" || item.status === "sold" ? "Release Date" : "Expected Release")}>{item.expectedRelease && releaseText(item.expectedRelease, date)}</Row>
               <Row k={t("Added")}>{date(item.createdAt)}</Row>
             </dl>
           </Panel>

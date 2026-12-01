@@ -15,6 +15,17 @@ export interface Indexed {
 
 const tok = (s: string | null | undefined) =>
   s ? fold(s).split(/[\s/,()]+/).filter(Boolean) : [];
+const squash = (s: string) => fold(s).replace(/[^a-z0-9]/g, "");
+
+/** A query word like "ERJ-145" also counts when written together ("erj145") or as its parts ("erj" and "145"). */
+function scoreWord(q: string, tokens: string[]): number {
+  let best = scoreToken(q, tokens);
+  const flat = squash(q);
+  if (flat && flat !== q) best = Math.max(best, scoreToken(flat, tokens));
+  const parts = q.split("-").filter(Boolean);
+  if (parts.length > 1) best = Math.max(best, Math.min(...parts.map((p) => scoreToken(p, tokens))));
+  return best;
+}
 
 export function buildIndex(items: Item[], ref: Reference | null, countryName?: (c: string) => string): Indexed[] {
   const air = new Map<string, AirlineRef>(ref?.airlines.map((a) => [a.id, a]));
@@ -34,6 +45,12 @@ export function buildIndex(items: Item[], ref: Reference | null, countryName?: (
     if (item.registration) tokens.push(fold(item.registration).replace(/[^a-z0-9]/g, ""));
     // 777-300ER is also findable as its parts "777" and "300er".
     for (const part of tokens.slice()) if (part.includes("-")) tokens.push(...part.split("-").filter((p) => p.length > 1));
+    // Type names also match written together or with a dash: "ERJ 145" is findable as "ERJ145" and "ERJ-145".
+    for (const name of [item.aircraftName, t?.variant, ...(t?.aliases ?? [])]) {
+      const words = tok(name);
+      for (let i = 0; i + 1 < words.length; i++) tokens.push(squash(words[i] + words[i + 1]));
+      if (name) tokens.push(squash(name));
+    }
     return { item, tokens, joined: tokens.join(" ") };
   });
 }
@@ -61,7 +78,7 @@ export function searchItems(index: Indexed[], query: string): Item[] {
     let total = 0;
     let ok = true;
     for (const q of qs) {
-      const s = scoreToken(q, entry.tokens);
+      const s = scoreWord(q, entry.tokens);
       if (!s) {
         ok = false;
         break;
@@ -144,7 +161,7 @@ export function applyFilters(items: Item[], f: Filters, types: Map<string, Aircr
   );
 }
 
-export type SortKey = "added" | "airline" | "aircraft" | "type" | "registration" | "maker" | "scale" | "livery" | "itemNumber" | "price" | "value" | "date";
+export type SortKey = "added" | "airline" | "aircraft" | "type" | "registration" | "maker" | "scale" | "livery" | "itemNumber" | "price" | "value" | "date" | "release";
 
 const SEP = "\u0001";
 const keyOf: Record<SortKey, (i: Item, types?: Map<string, AircraftRef>) => string | number | null> = {
@@ -164,6 +181,7 @@ const keyOf: Record<SortKey, (i: Item, types?: Map<string, AircraftRef>) => stri
   price: (i) => i.purchasePriceCents,
   value: (i) => i.valueCents,
   date: (i) => i.purchaseDate,
+  release: (i) => i.expectedRelease,
 };
 
 /** Empty values always sort last, in either direction. */

@@ -6,6 +6,7 @@ import { SCALES } from "@/data/reference";
 import { COUNTRY_CODES } from "@/lib/countries";
 import { useI18n } from "@/lib/i18n";
 import { formatRegistration, normBarcode, registrationCountry, searchAircraft, searchAirlines, searchMakers } from "@/lib/smart";
+import { parseRelease } from "@/lib/importer";
 import { parseMoney } from "@/lib/stats";
 import { aircraftLabel, BOX_STATUSES, CONDITIONS, CURRENCIES, LIVERY_CATEGORIES, type Currency, type Item, type ItemInput, type ItemStatus } from "@/lib/types";
 import { useApp } from "./AppProvider";
@@ -68,9 +69,16 @@ export function formFromItem(i: Partial<Item> & Partial<ItemInput>, base: Curren
     modelManufacturerName: i.modelManufacturerName ?? "", scale: i.scale ?? "", registration: i.registration ?? "", itemNumber: i.itemNumber ?? "", barcode: i.barcode ?? "", liveryCategory: i.liveryCategory ?? "", liveryName: i.liveryName ?? "",
     countryCode: i.countryCode ?? "", price: major(i.purchasePriceCents, locale), purchaseCurrency: i.purchaseCurrency ?? base, purchaseDate: i.purchaseDate ?? "", value: major(i.valueCents, locale), valueCurrency: i.valueCurrency ?? base,
     condition: i.condition ?? "", boxStatus: i.boxStatus ?? "", limitedEdition: !!i.limitedEdition, certificate: !!i.certificate, storageLocation: i.storageLocation ?? "", purchaseSource: i.purchaseSource ?? "",
-    rating: i.rating ? String(i.rating) : "", notes: i.notes ?? "", priority: i.priority ? String(i.priority) : "", desiredPrice: major(i.desiredPriceCents, locale), desiredCurrency: i.desiredCurrency ?? base, expectedRelease: i.expectedRelease ?? "", dealer: i.dealer ?? "",
+    rating: i.rating ? String(i.rating) : "", notes: i.notes ?? "", priority: i.priority ? String(i.priority) : "", desiredPrice: major(i.desiredPriceCents, locale), desiredCurrency: i.desiredCurrency ?? base, expectedRelease: releaseInput(i.expectedRelease, locale), dealer: i.dealer ?? "",
   };
 }
+
+/** A stored release date as editable text: "2019" when only the year is known. */
+const releaseInput = (iso: string | null | undefined, locale: string) => {
+  if (!iso) return "";
+  if (iso.endsWith("-01-01")) return iso.slice(0, 4);
+  return locale === "de" ? iso.split("-").reverse().join(".") : iso;
+};
 
 /** Returns field errors, or the validated input for the API. */
 export function formToInput(f: FormState, t: (k: string) => string): { errors: Record<string, string> } | { input: ItemInput } {
@@ -86,6 +94,8 @@ export function formToInput(f: FormState, t: (k: string) => string): { errors: R
   const price = money(f.price, "price");
   const value = money(f.value, "value");
   const desired = money(f.desiredPrice, "desiredPrice");
+  const release = f.expectedRelease.trim() ? parseRelease(f.expectedRelease) : null;
+  if (f.expectedRelease.trim() && !release) errors.expectedRelease = t("Enter a year such as 2019 or a date such as 15.03.2019");
   if (Object.keys(errors).length) return { errors };
   const none = (s: string) => s.trim() || null;
   return {
@@ -97,7 +107,7 @@ export function formToInput(f: FormState, t: (k: string) => string): { errors: R
       valueCents: value, valueCurrency: value !== null ? f.valueCurrency : null, valueDate: value !== null ? today() : null, valueSource: value !== null ? "user_estimate" : null,
       condition: (f.condition || null) as ItemInput["condition"], boxStatus: (f.boxStatus || null) as ItemInput["boxStatus"], limitedEdition: f.limitedEdition || null, certificate: f.certificate || null,
       storageLocation: none(f.storageLocation), purchaseSource: none(f.purchaseSource), rating: f.rating ? Number(f.rating) : null, notes: none(f.notes), priority: f.priority ? Number(f.priority) : null,
-      desiredPriceCents: desired, desiredCurrency: desired !== null ? f.desiredCurrency : null, expectedRelease: f.expectedRelease || null, dealer: none(f.dealer),
+      desiredPriceCents: desired, desiredCurrency: desired !== null ? f.desiredCurrency : null, expectedRelease: release, dealer: none(f.dealer),
     },
   };
 }
@@ -216,7 +226,7 @@ export function ItemForm({ form, set, errors, unsure, unsureFrom = "search", com
       {wishlist ? (
         <div className="grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
           <MoneyField label={t("Desired Price")} value={form.desiredPrice} currency={form.desiredCurrency} onValue={(v) => set({ desiredPrice: v })} onCurrency={(c) => set({ desiredCurrency: c })} error={errors.desiredPrice} />
-          <Field label={t("Expected Release")}><Input type="date" value={form.expectedRelease} onChange={(e) => set({ expectedRelease: e.target.value })} /></Field>
+          <ReleaseField label={t("Expected Release")} value={form.expectedRelease} onChange={(v) => set({ expectedRelease: v })} error={errors.expectedRelease} />
           <Field label={t("Dealer")}><Input value={form.dealer} onChange={(e) => set({ dealer: e.target.value })} /></Field>
           <Field label={t("Priority")}>
             <Select value={form.priority} onChange={(e) => set({ priority: e.target.value })}>
@@ -228,10 +238,11 @@ export function ItemForm({ form, set, errors, unsure, unsureFrom = "search", com
           </Field>
         </div>
       ) : (
-        <div className="grid gap-3 border-t border-line pt-3 sm:grid-cols-3">
+        <div className="grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
           <MoneyField label={t("Purchase Price")} value={form.price} currency={form.purchaseCurrency} onValue={(v) => set({ price: v })} onCurrency={(c) => set({ purchaseCurrency: c })} error={errors.price} />
           <Field label={t("Purchase Date")}><Input type="date" value={form.purchaseDate} onChange={(e) => set({ purchaseDate: e.target.value })} /></Field>
           <MoneyField label={t("Current Value")} hint={t("your estimate")} value={form.value} currency={form.valueCurrency} onValue={(v) => set({ value: v })} onCurrency={(c) => set({ valueCurrency: c })} error={errors.value} />
+          <ReleaseField label={t("Release Date")} value={form.expectedRelease} onChange={(v) => set({ expectedRelease: v })} error={errors.expectedRelease} />
         </div>
       )}
 
@@ -309,5 +320,14 @@ function BarcodeField({ value, onChange, note }: { value: string; onChange: (v: 
       </Field>
       <BarcodeScanner open={scan} onClose={() => setScan(false)} onCode={(c) => { onChange(c); setScan(false); }} />
     </div>
+  );
+}
+
+function ReleaseField({ label, value, onChange, error }: { label: string; value: string; onChange: (v: string) => void; error?: string }) {
+  const { t } = useI18n();
+  return (
+    <Field label={label} hint={t("year or date")} error={error}>
+      <Input className="num" inputMode="numeric" value={value} placeholder="2019" onChange={(e) => onChange(e.target.value)} />
+    </Field>
   );
 }

@@ -4,7 +4,7 @@ import { CURRENCIES, LIVERY_CATEGORIES, aircraftLabel, type Currency, type Item,
 
 export const IMPORT_FIELDS = [
   "airlineName", "aircraftName", "modelManufacturerName", "scale", "registration", "itemNumber", "barcode", "liveryCategory", "liveryName",
-  "countryCode", "purchasePrice", "purchaseCurrency", "purchaseDate", "value", "valueCurrency", "notes", "condition", "storageLocation",
+  "countryCode", "purchasePrice", "purchaseCurrency", "purchaseDate", "expectedRelease", "value", "valueCurrency", "notes", "condition", "storageLocation",
 ] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
 export type Mapping = Partial<Record<ImportField, string>>;
@@ -23,6 +23,7 @@ const SYNONYMS: Record<ImportField, string[]> = {
   purchasePrice: ["price paid", "purchase price", "price", "paid", "cost", "kaufpreis", "preis", "bezahlt"],
   purchaseCurrency: ["currency", "purchase currency", "waehrung", "währung"],
   purchaseDate: ["purchase date", "date", "bought", "bought on", "kaufdatum", "datum", "gekauft"],
+  expectedRelease: ["release date", "release", "released", "expected release", "release year", "erscheinungsdatum", "erscheinungsjahr", "erscheinung", "veroeffentlichung", "veröffentlichung"],
   value: ["value", "current value", "market value", "estimated value", "aktueller wert", "wert", "marktwert"],
   valueCurrency: ["value currency", "wertwaehrung"],
   notes: ["notes", "note", "comment", "comments", "notizen", "bemerkung", "kommentar"],
@@ -137,6 +138,9 @@ export function analyzeRows(rows: Record<string, string>[], mapping: Mapping, re
     const dateRaw = get("purchaseDate");
     const date = dateRaw ? normalizeDate(dateRaw) : null;
     if (dateRaw && !date) errors.push({ field: "purchaseDate", code: "bad_date" });
+    const releaseRaw = get("expectedRelease");
+    const release = releaseRaw ? parseRelease(releaseRaw) : null;
+    if (releaseRaw && !release) errors.push({ field: "expectedRelease", code: "bad_date" });
 
     const reg = get("registration");
     const registration = reg ? formatRegistration(reg) : null;
@@ -166,6 +170,7 @@ export function analyzeRows(rows: Record<string, string>[], mapping: Mapping, re
       purchasePriceCents: price,
       purchaseCurrency: price !== null ? currencyOf(get("purchaseCurrency"), priceRaw, fallback) : null,
       purchaseDate: date,
+      expectedRelease: release,
       valueCents: value,
       valueCurrency: value !== null ? currencyOf(get("valueCurrency") ?? get("purchaseCurrency"), valueRaw, fallback) : null,
       valueDate: value !== null ? new Date().toISOString().slice(0, 10) : null,
@@ -208,6 +213,7 @@ export const EXPORT_COLUMNS: [string, (i: Item) => string | number | boolean | n
   ["Purchase Price", (i) => (i.purchasePriceCents === null ? null : i.purchasePriceCents / 100)],
   ["Currency", (i) => i.purchaseCurrency],
   ["Purchase Date", (i) => i.purchaseDate],
+  ["Release Date", (i) => i.expectedRelease],
   ["Current Value", (i) => (i.valueCents === null ? null : i.valueCents / 100)],
   ["Value Currency", (i) => i.valueCurrency],
   ["Value Date", (i) => i.valueDate],
@@ -221,3 +227,21 @@ export const EXPORT_COLUMNS: [string, (i: Item) => string | number | boolean | n
   ["Rating", (i) => i.rating],
   ["Notes", (i) => i.notes],
 ];
+
+/**
+ * Release dates are often known only as a year. A bare year ("2019") is stored as that
+ * year's first day and shown again as just the year; month/year ("03/2019") as the month's first day.
+ */
+export function parseRelease(raw: string): string | null {
+  const s = raw.trim();
+  if (/^\d{4}$/.test(s)) return +s >= 1950 && +s <= 2100 ? `${s}-01-01` : null;
+  let m = s.match(/^(\d{1,2})[./-](\d{4})$/);
+  if (m) return valid(+m[2], +m[1], 1);
+  m = s.match(/^(\d{4})-(\d{1,2})$/);
+  if (m) return valid(+m[1], +m[2], 1);
+  return normalizeDate(s);
+}
+/** Text for showing a stored release date: just the year when only the year is known. */
+export function releaseText(iso: string, date: (iso: string) => string): string {
+  return iso.endsWith("-01-01") ? iso.slice(0, 4) : date(iso);
+}

@@ -155,10 +155,10 @@ function AddFlow({ seed }: { seed: ReturnType<typeof useApp>["addSeed"] }) {
     for (const r of releases) {
       out.push({
         key: `r:${r.id}`, kind: "release", title: [r.airlineName, r.aircraftName].filter(Boolean).join(" · "), sub: "",
-        meta: [r.modelManufacturerName, r.scale, r.itemNumber].filter(Boolean) as string[], reg: r.registration,
+        meta: [r.modelManufacturerName, r.scale, r.itemNumber, r.releaseYear && String(r.releaseYear)].filter(Boolean) as string[], reg: r.registration,
         livery: r.liveryName ?? (r.liveryCategory && r.liveryCategory !== "standard" ? t(LIVERY_LABEL[r.liveryCategory]) : null),
         imageId: r.imageId, shape: r.aircraftTypeId ? types.get(r.aircraftTypeId)?.shape : undefined, flag: airlineCountry(r.airlineId), verified: r.status === "verified",
-        apply: () => open({ releaseId: r.id, airlineId: r.airlineId, airlineName: r.airlineName, aircraftTypeId: r.aircraftTypeId, aircraftName: r.aircraftName, modelManufacturerName: r.modelManufacturerName, scale: r.scale, registration: r.registration, itemNumber: r.itemNumber, barcode: r.barcode, liveryCategory: r.liveryCategory, liveryName: r.liveryName, countryCode: airlineCountry(r.airlineId) }),
+        apply: () => open({ releaseId: r.id, airlineId: r.airlineId, airlineName: r.airlineName, aircraftTypeId: r.aircraftTypeId, aircraftName: r.aircraftName, modelManufacturerName: r.modelManufacturerName, scale: r.scale, registration: r.registration, itemNumber: r.itemNumber, barcode: r.barcode, liveryCategory: r.liveryCategory, liveryName: r.liveryName, countryCode: airlineCountry(r.airlineId), expectedRelease: r.releaseYear ? `${r.releaseYear}-01-01` : null }),
       });
     }
 

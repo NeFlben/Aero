@@ -11,7 +11,7 @@ import { btnClass, Button, cx, Field, PageHeader, Panel, Select } from "./ui";
 
 const FIELD_LABEL: Record<ImportField, string> = {
   airlineName: "Airline", aircraftName: "Aircraft Type", modelManufacturerName: "Model Manufacturer", scale: "Scale", registration: "Registration", itemNumber: "Item Number", barcode: "Barcode (EAN)",
-  liveryCategory: "Livery Type", liveryName: "Livery Name", countryCode: "Country", purchasePrice: "Purchase Price", purchaseCurrency: "Currency", purchaseDate: "Purchase Date",
+  liveryCategory: "Livery Type", liveryName: "Livery Name", countryCode: "Country", purchasePrice: "Purchase Price", purchaseCurrency: "Currency", purchaseDate: "Purchase Date", expectedRelease: "Release Date",
   value: "Current Value", valueCurrency: "Value Currency", notes: "Notes", condition: "Condition", storageLocation: "Storage Location",
 };
 const ISSUE: Record<string, string> = {

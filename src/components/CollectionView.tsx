@@ -1,5 +1,6 @@
 "use client";
 
+import { parseRelease, releaseText } from "@/lib/importer";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, Columns3, Download, Filter, LayoutGrid, Plus, Rows3, ScanBarcode, Search, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -144,6 +145,16 @@ export function CollectionView() {
     };
   }, [items, types, statusTab]);
 
+  /** Scales in this list with their model counts, smallest number first: 1:100, 1:200, 1:400 … */
+  const scaleCounts = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const i of items ?? []) if (i.status === statusTab && i.scale) n.set(i.scale, (n.get(i.scale) ?? 0) + 1);
+    const denom = (s: string) => Number(s.split(":")[1]) || Infinity;
+    return [...n].sort((a, b) => denom(a[0]) - denom(b[0]) || a[0].localeCompare(b[0]));
+  }, [items, statusTab]);
+  const toggleScale = (s: string) =>
+    setFilters((f) => ({ ...f, scale: f.scale.includes(s) ? f.scale.filter((x) => x !== s) : [...f.scale, s] }));
+
   if (loadError) {
     return <EmptyState title={t("Could not load your collection")} body={t("Please check your connection and try again.")} action={<Button onClick={reload}>{t("Try again")}</Button>} />;
   }
@@ -206,9 +217,26 @@ export function CollectionView() {
 
           {showFilters && <FilterPanel filters={filters} setFilters={setFilters} options={options} statusTab={statusTab} setStatusTab={setStatusTab} />}
 
-          {count > 0 && !showFilters && (
+          {scaleCounts.length > 1 && (
+            <div role="group" aria-label={t("Scale")} className="scroll-thin -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 md:-mx-7 md:px-7">
+              <button type="button" aria-pressed={!filters.scale.length} onClick={() => setFilters((f) => ({ ...f, scale: [] }))} className={cx("inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-[12.5px] font-medium transition-colors max-md:h-9", !filters.scale.length ? "border-accent bg-accent text-on-accent" : "border-line bg-surface text-ink-2 hover:border-line-strong")}>
+                {t("All scales")}
+              </button>
+              {scaleCounts.map(([s, n]) => {
+                const on = filters.scale.includes(s);
+                return (
+                  <button key={s} type="button" aria-pressed={on} onClick={() => toggleScale(s)} className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors max-md:h-9", on ? "border-accent bg-accent text-on-accent" : "border-line bg-surface text-ink-2 hover:border-line-strong")}>
+                    <span className="code">{s}</span>
+                    <span className={cx("code text-[11px]", on ? "opacity-80" : "text-ink-3")}>{n}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {count - filters.scale.length > 0 && !showFilters && (
             <div className="mb-3 flex flex-wrap items-center gap-1.5">
-              {([...filters.airline, ...filters.aircraft, ...filters.aircraftMaker, ...filters.maker, ...filters.scale, ...filters.country] as string[]).map((c) => (
+              {([...filters.airline, ...filters.aircraft, ...filters.aircraftMaker, ...filters.maker, ...filters.country] as string[]).map((c) => (
                 <span key={c} className="rounded-[4px] bg-accent-soft px-2 py-0.5 text-[12px]">{c}</span>
               ))}
               <button type="button" onClick={() => setFilters(emptyFilters())} className="text-[12px] text-accent hover:underline">{t("Clear filters")}</button>
@@ -432,7 +460,7 @@ interface Col {
   width: number;
   sort?: SortKey;
   align?: "right";
-  edit?: { type: "text" | "money" | "date" | "scale" | "reg" | "item"; field: keyof ItemInput };
+  edit?: { type: "text" | "money" | "date" | "release" | "scale" | "reg" | "item"; field: keyof ItemInput };
   render: (i: Item) => ReactNode;
 }
 
@@ -451,6 +479,7 @@ function TableView({ items, selected, toggle, setSelected, sort, setSort, highli
     { id: "price", label: t("Purchase Price"), width: 112, sort: "price", align: "right", edit: { type: "money", field: "purchasePriceCents" }, render: (i) => <span className="num">{i.purchasePriceCents !== null ? money(i.purchasePriceCents, i.purchaseCurrency ?? "EUR") : "—"}</span> },
     { id: "value", label: t("Current Value"), width: 112, sort: "value", align: "right", edit: { type: "money", field: "valueCents" }, render: (i) => <ValueCell item={i} /> },
     { id: "date", label: t("Purchase Date"), width: 118, sort: "date", edit: { type: "date", field: "purchaseDate" }, render: (i) => <span className="num text-ink-2">{i.purchaseDate ? date(i.purchaseDate) : "—"}</span> },
+    { id: "release", label: t("Release Date"), width: 118, sort: "release", edit: { type: "release", field: "expectedRelease" }, render: (i) => <span className="num text-ink-2">{i.expectedRelease ? releaseText(i.expectedRelease, date) : "—"}</span> },
   ], [t, money, date]);
 
   const [hidden, setHidden] = useState<string[]>([]);
@@ -585,6 +614,7 @@ function EditableCell({ item, col }: { item: Item; col: Col }) {
 
   const begin = () => {
     if (edit.type === "money") setV(raw === null ? "" : (Number(raw) / 100).toLocaleString(locale === "de" ? "de-DE" : "en-GB", { useGrouping: false, minimumFractionDigits: 2 }));
+    else if (edit.type === "release" && typeof raw === "string") setV(raw.endsWith("-01-01") ? raw.slice(0, 4) : raw);
     else setV(raw === null ? "" : String(raw));
     setEditing(true);
   };
@@ -603,6 +633,9 @@ function EditableCell({ item, col }: { item: Item; col: Col }) {
         p.valueDate = cents === null ? null : new Date().toLocaleDateString("sv");
         p.valueSource = cents === null ? null : "user_estimate";
       }
+    } else if (edit.type === "release" && value !== null) {
+      value = parseRelease(String(value));
+      if (value === null) return toast(t("Enter a year such as 2019 or a date such as 15.03.2019"), { tone: "error" });
     } else if (edit.type === "reg" && value) value = formatRegistration(String(value));
     else if (edit.type === "scale" && value) value = normalizeScale(String(value));
     if (value === raw) return;

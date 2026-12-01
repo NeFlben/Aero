@@ -114,6 +114,14 @@ export function searchAirlines(airlines: AirlineRef[], q: string, limit = 8): Ai
 
 /** "A35", "B77W", "777-300ER", "747-8", "Dreamliner" … all resolve here. */
 export function searchAircraft(aircraft: AircraftRef[], q: string, limit = 10): AircraftRef[] {
+  const hits = rankAircraft(aircraft, q, limit);
+  if (hits.length) return hits;
+  // "Embraer E145" is just "E145": a leading manufacturer name does not have to match the label.
+  const bare = q.replace(/^\s*(airbus|boeing|embraer|bombardier|mcdonnell douglas|de havilland( canada)?|atr)\s+(?=\S)/i, "");
+  return bare !== q ? rankAircraft(aircraft, bare, limit) : [];
+}
+
+function rankAircraft(aircraft: AircraftRef[], q: string, limit: number): AircraftRef[] {
   const raw = compact(q);
   if (!raw) return [];
   // B77 → 77 so "B77" also prefix-matches Boeing's 777 variants.
