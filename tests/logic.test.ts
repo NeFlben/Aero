@@ -57,6 +57,16 @@ describe("smart query", () => {
     expect(p.airline?.name).toBe("Lufthansa");
     expect(p.aircraft[0].variant).toBe("747-8");
   });
+  it("Embraer types in any spelling", () => {
+    for (const q of ["United ERJ 145", "United Embraer 145", "United Express ERJ-145", "Embraer ERJ-145 United"]) {
+      const p = parseSmartQuery(q, ref);
+      expect(p.aircraft.map((a) => a.variant)).toEqual(["ERJ 145"]);
+      expect(p.rest).toEqual([]);
+    }
+    expect(parseSmartQuery("Embraer 190", ref).aircraft.map((a) => a.variant)).toEqual(["E190"]);
+    expect(parseSmartQuery("Embraer", ref).aircraft.every((a) => a.manufacturer === "Embraer")).toBe(true);
+    expect(parseSmartQuery("Embraer", ref).aircraft.length).toBeGreaterThan(5);
+  });
   it("US Air Force is not United Airlines", () => {
     expect(parseSmartQuery("United States Air Force C-17", ref).airline?.name).toBe("US Air Force");
     expect(parseSmartQuery("USAF 747-8", ref).airline?.name).toBe("US Air Force");

@@ -170,7 +170,7 @@ function AddFlow({ seed }: { seed: ReturnType<typeof useApp>["addSeed"] }) {
         scale: p.scale, registration: p.registration, itemNumber: p.itemNumber, liveryName: p.rest.length ? p.rest.join(" ") : null,
       };
       const marks = [p.registration && "registration", p.itemNumber && "itemNumber", p.rest.length && "liveryName"].filter(Boolean) as string[];
-      const variants = p.aircraft.length ? p.aircraft.slice(0, 6) : [null];
+      const variants = p.aircraft.length ? p.aircraft.slice(0, 10) : [null];
       for (const a of variants) {
         out.push({
           key: `p:${a?.id ?? "none"}`, kind: "recognised",

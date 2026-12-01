@@ -348,6 +348,7 @@ export const MODEL_MANUFACTURERS: [string, string | null][] = [
   ["Dexters Models", null],
   ["Eagle Models", null],
   ["C&C", null],
+  ["Tucano Line", null],
 ];
 
 export const SCALES = ["1:200", "1:400", "1:500", "1:250", "1:144", "1:100", "1:600"];

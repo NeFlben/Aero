@@ -216,6 +216,33 @@ export function parseSmartQuery(q: string, ref: Reference): ParsedQuery {
       .flatMap((a) => [{ name: a.name, v: a }, ...a.aliases.map((x) => ({ name: x, v: a }))]),
   );
 
+  // Multi-word type names: "ERJ 145", "Embraer 145", "Embraer ERJ-145", "Bombardier CRJ900". Space and dash count the same.
+  const typePhrases = ref.aircraft.flatMap((a) => {
+    const short = a.variant.match(/^[a-z]+[\s-]?(\d.*)$/i)?.[1];
+    return [a.variant, ...a.aliases, `${a.manufacturer} ${a.variant}`, short ? `${a.manufacturer} ${short}` : ""]
+      .map((name) => fold(name).split(/[\s-]+/).filter(Boolean))
+      .filter((words) => words.length > 1)
+      .map((words) => ({ words, a }));
+  });
+  for (const len of [...new Set(typePhrases.map((p) => p.words.join(" ").length))].sort((x, y) => y - x)) {
+    const found = new Map<string, AircraftRef>();
+    let match: RegExpMatchArray | null = null;
+    for (const p of typePhrases) {
+      if (p.words.join(" ").length !== len) continue;
+      const m = fold(text).match(new RegExp(`(^|\\s)(${p.words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s-]*")})(?=\\s|$)`));
+      if (m && (!match || m.index === match.index)) {
+        match = m;
+        found.set(p.a.id, p.a);
+      }
+    }
+    if (match) {
+      const start = match.index! + match[1].length;
+      text = text.slice(0, start) + " " + text.slice(start + match[2].length);
+      result.aircraft = [...found.values()];
+      break;
+    }
+  }
+
   const leftovers: string[] = [];
   for (const tok of text.trim().split(/\s+/).filter(Boolean)) {
     // A known type name ("MD-11F", "777-300ER", "DC-10") also fits the registration pattern; the type wins.
@@ -256,6 +283,17 @@ export function parseSmartQuery(q: string, ref: Reference): ParsedQuery {
       }
     }
     leftovers.push(tok);
+  }
+
+  // Only a maker or family named ("Embraer", "ERJ", "CRJ"): offer its types to pick from. A maker word next
+  // to a recognised type ("Embraer ERJ-145") is part of the type name, not a livery.
+  const makerWord = (tok: string, a: AircraftRef) => compact(tok) === compact(a.manufacturer) || compact(tok) === compact(a.family);
+  if (!result.aircraft.length) {
+    const tok = leftovers.find((x) => compact(x).length >= 3 && ref.aircraft.some((a) => makerWord(x, a)));
+    if (tok) result.aircraft = ref.aircraft.filter((a) => makerWord(tok, a));
+  }
+  if (result.aircraft.length) {
+    for (let i = leftovers.length - 1; i >= 0; i--) if (result.aircraft.some((a) => makerWord(leftovers[i], a))) leftovers.splice(i, 1);
   }
 
   // Tolerate one typo in a single leftover airline word ("Lufthnasa").
